@@ -102,11 +102,11 @@ export async function runBuild(
 
   io.log(`# ${repo.repo}@${resolved.slice(0, 12)} -> ${tagged}`);
 
-  const buildArgs = Object.entries(repo.buildArgs ?? {}).flatMap(([k, v]) => [
-    "--build-arg",
-    `${k}=${v}`,
-  ]);
-  await exec(io, secrets, "build", [
+  const buildArgEntries = Object.entries(repo.buildArgs ?? {});
+  const buildArgs = buildArgEntries.flatMap(([k, v]) => ["--build-arg", `${k}=${v}`]);
+  const displayBuildArgs = buildArgEntries.flatMap(([k]) => ["--build-arg", `${k}=***`]);
+  const buildSecrets = [...secrets, ...buildArgEntries.map(([, v]) => v).filter(Boolean)];
+  await exec(io, buildSecrets, "build", [
     "docker",
     "build",
     "-f",
@@ -117,7 +117,11 @@ export async function runBuild(
     latest,
     ...buildArgs,
     repo.context ?? ".",
-  ], { cwd: dir });
+  ], {
+    cwd: dir,
+    // Values never reach the job log/Telegram; the runner still gets the real args.
+    display: ["docker", "build", "-f", repo.dockerfile ?? "Dockerfile", "-t", tagged, "-t", latest, ...displayBuildArgs, repo.context ?? "."].join(" "),
+  });
 
   await exec(io, secrets, "push", ["docker", "push", tagged], { cwd: dir });
   await exec(io, secrets, "push", ["docker", "push", latest], { cwd: dir });
