@@ -57,4 +57,4 @@ process.on("SIGTERM", shutdown);
 
 console.log(`[forge] http://localhost:${config.port}`);
 
-export default { port: config.port, fetch: app.fetch };
+export default { port: config.port, fetch: app.fetch, maxRequestBodySize: 1024 * 1024 + 1024 };
