@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ghcr-forge</title>
+<style>
+  :root { color-scheme: dark; }
+  body { background:#0d1117; color:#e6edf3; font:14px/1.5 ui-sans-serif,system-ui,sans-serif; margin:0; padding:2rem 1rem; }
+  main { max-width:1000px; margin:0 auto; }
+  h1 { font-size:1.1rem; margin:0 0 .25rem; }
+  h2 { font-size:.8rem; text-transform:uppercase; letter-spacing:.08em; color:#7d8590; margin:2rem 0 .5rem; }
+  table { width:100%; border-collapse:collapse; }
+  th { text-align:left; font-size:.7rem; text-transform:uppercase; letter-spacing:.06em; color:#7d8590; padding:.4rem .5rem; border-bottom:1px solid #21262d; }
+  td { padding:.4rem .5rem; border-bottom:1px solid #161b22; vertical-align:top; white-space:nowrap; }
+  /* Tabela larga rola dentro do próprio bloco; a página não ganha rolagem lateral no celular. */
+  .table-wrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  td.err { white-space:normal; min-width:16rem; }
+  .mono { font-family:ui-monospace,SFMono-Regular,monospace; }
+  .dim { color:#7d8590; }
+  .err { color:#f85149; font-size:.8rem; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:.5rem; }
+  ul { list-style:none; padding:0; margin:0; }
+  li { padding:.2rem 0; overflow-wrap:anywhere; }
+  .empty { color:#7d8590; padding:1rem 0; }
+</style></head>
+<body><main>
+  <h1>ghcr-forge</h1>
+  <p class="dim">build → ghcr → chart. sem GitHub Actions.</p>
+  <h2>fila (3)</h2>
+  <div class="table-wrap" role="region" aria-label="fila de builds" tabindex="0"><table><thead><tr><th scope="col">status</th><th scope="col">repo</th><th scope="col">tag/sha</th><th scope="col">gatilho</th><th scope="col">duração</th><th scope="col">criado</th><th scope="col">erro</th></tr></thead><tbody><tr>
+      <td><span class="dot" style="background:#d29922"></span>running</td>
+      <td class="mono">cluster-pulse</td>
+      <td class="mono dim">998877665544</td>
+      <td class="dim">webhook</td>
+      <td class="dim">177m00</td>
+      <td class="dim">2026-12-16 12:02:21</td>
+      <td class="err"></td>
+    </tr><tr>
+      <td><span class="dot" style="background:#f85149"></span>failed</td>
+      <td class="mono">mesa-qr</td>
+      <td class="mono dim">0f1e2d3c4b5a</td>
+      <td class="dim">webhook</td>
+      <td class="dim">47s</td>
+      <td class="dim">2026-12-16 12:01:34</td>
+      <td class="err" title="docker build saiu com código 1">docker build saiu com código 1</td>
+    </tr><tr>
+      <td><span class="dot" style="background:#3fb950"></span>success</td>
+      <td class="mono">cluster-pulse</td>
+      <td class="mono dim">sha-a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0</td>
+      <td class="dim">webhook</td>
+      <td class="dim">47s</td>
+      <td class="dim">2026-12-16 12:00:47</td>
+      <td class="err"></td>
+    </tr></tbody></table></div>
+  <h2>catálogo (2)</h2>
+  <ul><li class="mono">cluster-pulse <span class="dim">← juninmd/cluster-pulse@main</span></li><li class="mono">mesa-qr <span class="dim">← juninmd/mesa-qr@main → juninmd/app-charts</span></li></ul>
+</main></body></html>
