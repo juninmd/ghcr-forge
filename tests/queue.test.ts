@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { createQueue } from "../src/queue.ts";
 
@@ -77,5 +81,31 @@ describe("queue", () => {
     q.enqueue(job({ sha: "2".repeat(40) }));
     expect(q.list(10)[0]?.sha).toBe("2".repeat(40));
     q.close();
+  });
+
+  test("list e findPending usam índices em vez de ordenar/varrer a tabela", () => {
+    const dir = mkdtempSync(join(tmpdir(), "forge-queue-"));
+    const dbPath = join(dir, "forge.db");
+    const q = createQueue(dbPath);
+    q.close();
+    const db = new Database(dbPath);
+    const plan = (sql: string) =>
+      db
+        .query<{ detail: string }, []>(`EXPLAIN QUERY PLAN ${sql}`)
+        .all()
+        .map((r) => r.detail)
+        .join("\n");
+
+    const listPlan = plan("SELECT * FROM jobs ORDER BY created_at DESC LIMIT 20");
+    expect(listPlan).toContain("idx_jobs_created_at");
+    expect(listPlan).not.toContain("TEMP B-TREE");
+
+    const pendingPlan = plan(
+      "SELECT * FROM jobs WHERE repo = 'app' AND sha = 'abc' AND status IN ('queued','running') LIMIT 1",
+    );
+    expect(pendingPlan).toContain("idx_jobs_repo_sha");
+
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
   });
 });

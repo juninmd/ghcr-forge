@@ -24,8 +24,10 @@ push ─▶ /hooks/github ─▶ [fila SQLite] ─▶ worker ─▶ git checkout
 bun install
 cp .env.example .env          # GITHUB_TOKEN, WEBHOOK_SECRET, API_TOKEN
 cp repos.example.json repos.json
-bun run src/index.ts          # http://localhost:8080
+bun run start                 # http://localhost:8080 (Bun carrega .env sozinho)
 ```
+
+Outros comandos: `bun run dev` (watch), `bun test` e `bun run typecheck` (`tsc --noEmit`).
 
 O processo **recusa subir** sem `GITHUB_TOKEN`, `API_TOKEN` e `WEBHOOK_SECRET`. Gere os dois
 últimos com `openssl rand -hex 32`.
@@ -84,6 +86,22 @@ Repo → Settings → Webhooks → Add:
 Sem o bloco `chart`, o forge só publica a imagem. Com ele, fecha o ciclo GitOps.
 `kill -HUP <pid>` recarrega o catálogo sem derrubar builds em andamento.
 
+## Estrutura
+
+| arquivo | papel |
+|---|---|
+| `src/index.ts` | entrypoint: valida segredos, sobe servidor, worker e recarga por SIGHUP |
+| `src/server.ts` | HTTP: webhook HMAC, `/api/*` com bearer, `/health` e dashboard |
+| `src/queue.ts` | fila SQLite com dedupe de jobs pendentes e índices de consulta |
+| `src/worker.ts` | loop serial que reivindica jobs, executa e notifica |
+| `src/build.ts` | checkout do commit, `docker build`/`push` e bump do chart |
+| `src/runner.ts` | spawn com timeout e `redact()` de credenciais na saída |
+| `src/github.ts` | verificação de assinatura, parse do push e auth do git |
+| `src/yaml.ts` | edição cirúrgica do `values.yaml` preservando comentários |
+| `src/dashboard.ts` | HTML read-only da fila e do catálogo |
+| `src/telegram.ts` | notificações com fallback de Markdown inválido |
+| `src/config.ts`, `src/types.ts` | env, validação do catálogo e contratos |
+
 ## API
 
 Tudo em `/api/*` exige `Authorization: Bearer $API_TOKEN`.
@@ -128,8 +146,8 @@ caracteres): ele vai para `git checkout`, então nada que pareça opção ou ref
 ## Testes
 
 ```bash
-bun test          # 78 testes
-bunx tsc --noEmit
+bun test          # suíte completa (HTTP, fila, build, chart, Telegram)
+bun run typecheck # tsc --noEmit
 ```
 
 O `Runner` (spawn de processo) e o acesso a disco são injetados, então o pipeline inteiro —

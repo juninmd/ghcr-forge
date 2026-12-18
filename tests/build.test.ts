@@ -47,6 +47,7 @@ interface Harness {
   cmds: string[][];
   logs: string[];
   files: Record<string, string>;
+  reads: string[];
 }
 
 function harness(
@@ -59,6 +60,7 @@ function harness(
   const cmds: string[][] = [];
   const logs: string[] = [];
   const files: Record<string, string> = { ...opts.files };
+  const reads: string[] = [];
   const io: BuildIO = {
     runner: async (cmd) => {
       cmds.push(cmd);
@@ -71,6 +73,7 @@ function harness(
     },
     log: (line) => logs.push(line),
     readFile: async (p) => {
+      reads.push(p.replace(/\\/g, "/"));
       const key = p.replace(/\\/g, "/");
       const hit = Object.entries(files).find(([f]) => key.endsWith(f));
       if (!hit) throw new Error(`arquivo não encontrado: ${p}`);
@@ -81,7 +84,7 @@ function harness(
     },
     exists: async (p) => (opts.existing ?? []).some((e) => p.replace(/\\/g, "/").endsWith(e)),
   };
-  return { io, cmds, logs, files };
+  return { io, cmds, logs, files, reads };
 }
 
 const joined = (cmds: string[][]) => cmds.map((c) => c.join(" "));
@@ -192,6 +195,12 @@ describe("bump de chart", () => {
     const result = await runBuild(withChart, job, config, h.io);
     expect(result.chartUpdated).toBe(false);
     expect(joined(h.cmds).some((c) => c.includes("commit"))).toBe(false);
+  });
+
+  test("lê o values.yaml uma única vez por bump", async () => {
+    const h = harness({ files: { "charts/app/values.yaml": VALUES } });
+    await runBuild(withChart, job, config, h.io);
+    expect(h.reads.filter((p) => p.endsWith("charts/app/values.yaml"))).toHaveLength(1);
   });
 
   test("repo sem chart não mexe em GitOps", async () => {
