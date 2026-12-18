@@ -44,8 +44,11 @@ export function parseRepos(raw: unknown): RepoConfig[] {
   if (!Array.isArray(raw)) throw new Error("repos.json deve ser um array");
   const seen = new Set<string>();
   return raw.map((entry, i) => {
-    const r = entry as Partial<RepoConfig>;
     const at = `repos[${i}]`;
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      throw new Error(`${at}: entrada deve ser um objeto`);
+    }
+    const r = entry as Partial<RepoConfig>;
     if (!r.name) throw new Error(`${at}: campo "name" é obrigatório`);
     if (!r.repo || !/^[\w.-]+\/[\w.-]+$/.test(r.repo)) {
       throw new Error(`${at} (${r.name}): "repo" deve ser owner/name`);

@@ -130,6 +130,22 @@ describe("runBuild", () => {
     expect(joined(h.cmds).some((c) => c.includes("--build-arg VERSION=1.2.3"))).toBe(true);
   });
 
+  test("valor curto de build arg não vaza no log nem no erro", async () => {
+    const h = harness({
+      fail: (cmd) =>
+        cmd[1] === "build"
+          ? { code: 1, stdout: "", stderr: "falhou com build arg MODE=prod" }
+          : undefined,
+    });
+    const broken = { ...repo, buildArgs: { MODE: "prod" } };
+    let error = "";
+    await runBuild(broken, job, config, h.io).catch((err: Error) => {
+      error = err.message;
+    });
+    expect(error).toContain("MODE=***");
+    expect(h.logs.join("\n")).not.toContain("MODE=prod");
+  });
+
   test("build que falha aborta antes do push", async () => {
     const h = harness({
       fail: (cmd) =>

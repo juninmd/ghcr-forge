@@ -198,4 +198,9 @@ describe("parseRepos", () => {
   test("recusa arquivo que não é array", () => {
     expect(() => parseRepos({})).toThrow("array");
   });
+
+  test("recusa entrada nula ou primitiva com erro claro", () => {
+    expect(() => parseRepos([null])).toThrow("repos[0]");
+    expect(() => parseRepos(["app"])).toThrow("repos[0]");
+  });
 });

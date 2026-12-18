@@ -43,23 +43,28 @@ const ZERO_SHA = "0000000000000000000000000000000000000000";
 
 /** Extrai o que interessa de um evento `push`. Retorna null se não for utilizável. */
 export function parsePushEvent(payload: unknown): PushEvent | null {
+  if (!payload || typeof payload !== "object") return null;
   const p = payload as RawPush;
   const repo = p.repository?.full_name;
   const ref = p.ref;
   const sha = p.after;
-  if (!repo || !ref || !sha) return null;
+  if (typeof repo !== "string" || !repo) return null;
+  if (typeof ref !== "string" || !ref) return null;
+  if (typeof sha !== "string" || !sha) return null;
   // Push de tag não dispara build: o gatilho é branch.
   if (!ref.startsWith("refs/heads/")) return null;
   if (p.deleted || sha === ZERO_SHA) return null;
   if (!COMMIT_SHA.test(sha)) return null;
+  const message = typeof p.head_commit?.message === "string" ? p.head_commit.message : "";
+  const pusher = typeof p.pusher?.name === "string" ? p.pusher.name : "?";
   return {
     repo,
     ref,
     branch: ref.slice("refs/heads/".length),
     sha,
     deleted: false,
-    message: (p.head_commit?.message ?? "").split("\n")[0] ?? "",
-    pusher: p.pusher?.name ?? "?",
+    message: message.split("\n")[0] ?? "",
+    pusher,
   };
 }
 
