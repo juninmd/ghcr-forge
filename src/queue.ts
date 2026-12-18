@@ -19,6 +19,8 @@ const SCHEMA = `
     finished_at  TEXT
   );
   CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status, created_at);
+  CREATE INDEX IF NOT EXISTS idx_jobs_created_at ON jobs(created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_jobs_repo_sha ON jobs(repo, sha, status);
 `;
 
 export function createQueue(dbPath: string, now: () => Date = () => new Date()): JobQueue {

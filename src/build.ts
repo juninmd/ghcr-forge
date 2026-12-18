@@ -156,13 +156,14 @@ export async function bumpChart(
 
   const file = join(dir, chart.path);
   const path = chart.key.split(".");
-  const current = getYamlValue(await io.readFile(file), path);
+  const original = await io.readFile(file);
+  const current = getYamlValue(original, path);
   if (current === tag) {
     io.log(`# chart já está em ${tag} — nada a commitar`);
     return false;
   }
 
-  const updated = setYamlValue(await io.readFile(file), path, tag);
+  const updated = setYamlValue(original, path, tag);
   await io.writeFile(file, updated);
   io.log(`# ${chart.path}: ${chart.key} ${current ?? "?"} -> ${tag}`);
 
