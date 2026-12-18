@@ -62,6 +62,18 @@ describe("parsePushEvent", () => {
     expect(parsePushEvent({})).toBeNull();
     expect(parsePushEvent({ ...base, repository: {} })).toBeNull();
   });
+
+  test("ignora payload nulo ou com campos de tipo errado sem estourar", () => {
+    expect(parsePushEvent(null)).toBeNull();
+    expect(parsePushEvent("texto")).toBeNull();
+    expect(parsePushEvent({ ...base, ref: 42 })).toBeNull();
+    expect(parsePushEvent({ ...base, repository: { full_name: 42 } })).toBeNull();
+    expect(parsePushEvent({ ...base, after: { sha: "a".repeat(40) } })).toBeNull();
+    expect(parsePushEvent({ ...base, pusher: { name: 42 }, head_commit: { message: 42 } })).toMatchObject({
+      pusher: "?",
+      message: "",
+    });
+  });
 });
 
 describe("tagForSha", () => {
@@ -92,5 +104,9 @@ describe("credenciais", () => {
 
   test("redact apaga --password", () => {
     expect(redact("docker login ghcr.io --password ghp_abcdefgh")).not.toContain("ghp_abcdefgh");
+  });
+
+  test("redact apaga segredo curto também", () => {
+    expect(redact("build arg NODE_ENV=prod", ["prod"])).toBe("build arg NODE_ENV=***");
   });
 });

@@ -79,6 +79,17 @@ describe("POST /hooks/github", () => {
     queue.close();
   });
 
+  test("payload JSON nulo ou malformado é ignorado com 200, não 500", async () => {
+    const { server, queue } = app();
+    for (const body of ["null", JSON.stringify({ ref: 42, repository: { full_name: "juninmd/app" } })]) {
+      const res = await server.request(hook(body));
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ ignored: "push sem commit utilizável" });
+    }
+    expect(queue.list(10)).toHaveLength(0);
+    queue.close();
+  });
+
   test("assinatura errada é 401 e não enfileira nada", async () => {
     const { server, queue } = app();
     const res = await server.request(hook(push(), "segredo-errado"));

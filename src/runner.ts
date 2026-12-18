@@ -32,7 +32,7 @@ export function createRunner(timeoutMs: number): Runner {
 export function redact(text: string, secrets: string[] = []): string {
   let out = text;
   for (const s of secrets) {
-    if (s && s.length >= 8) out = out.split(s).join("***");
+    if (s) out = out.split(s).join("***");
   }
   return out
     .replace(/(x-access-token|oauth2):[^@\s]+@/g, "$1:***@")
