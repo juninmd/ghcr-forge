@@ -10,7 +10,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: docker-build-${{ github.repository }}-${{ github.ref }}
+  # Prefixo diferente do grupo interno do reusable-docker-build (docker-build-...):
+  # grupos iguais entre workflow e reusable causam deadlock e cancelamento imediato.
+  group: docker-workflow-${{ github.repository }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
