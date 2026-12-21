@@ -124,6 +124,16 @@ describe("runBuild", () => {
     expect(result.tag).toBe("sha-abcdef012345");
   });
 
+  test("marca a imagem com o source OCI do repositório para vincular o pacote no GHCR", async () => {
+    const h = harness();
+    await runBuild(repo, job, config, h.io);
+    expect(
+      joined(h.cmds).some((c) =>
+        c.includes("--label org.opencontainers.image.source=https://github.com/juninmd/app"),
+      ),
+    ).toBe(true);
+  });
+
   test("passa build args", async () => {
     const h = harness();
     await runBuild({ ...repo, buildArgs: { VERSION: "1.2.3" } }, job, config, h.io);

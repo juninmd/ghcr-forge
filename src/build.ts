@@ -115,12 +115,29 @@ export async function runBuild(
     tagged,
     "-t",
     latest,
+    // Vincula o pacote no GHCR ao repositorio, inclusive em push feito com PAT
+    // (sem isso o GITHUB_TOKEN do Actions nao enxerga o pacote).
+    "--label",
+    `org.opencontainers.image.source=https://github.com/${repo.repo}`,
     ...buildArgs,
     repo.context ?? ".",
   ], {
     cwd: dir,
     // Values never reach the job log/Telegram; the runner still gets the real args.
-    display: ["docker", "build", "-f", repo.dockerfile ?? "Dockerfile", "-t", tagged, "-t", latest, ...displayBuildArgs, repo.context ?? "."].join(" "),
+    display: [
+      "docker",
+      "build",
+      "-f",
+      repo.dockerfile ?? "Dockerfile",
+      "-t",
+      tagged,
+      "-t",
+      latest,
+      "--label",
+      `org.opencontainers.image.source=https://github.com/${repo.repo}`,
+      ...displayBuildArgs,
+      repo.context ?? ".",
+    ].join(" "),
   });
 
   await exec(io, secrets, "push", ["docker", "push", tagged], { cwd: dir });
