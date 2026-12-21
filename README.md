@@ -1,7 +1,10 @@
 # 🔨 ghcr-forge
 
 CI self-hosted mínima: **webhook do GitHub → `docker build` → GHCR → tag fixada no repo de charts**.
-Sem GitHub Actions, sem minuto cobrado, sem deploy manual pelo PowerShell.
+O build e o deploy rodam no host, sem minuto de Actions; os portões de qualidade e segurança
+usam os workflows enxutos de `juninmd/base-actions@main`.
+
+![Dashboard read-only do ghcr-forge exibindo fila e catálogo](docs/dashboard.png)
 
 Nasceu de dois problemas concretos:
 
@@ -41,15 +44,17 @@ commitar no `app-charts`). O token efêmero do Actions não serve; `gh auth toke
 docker build -t ghcr-forge .
 docker run -d --name ghcr-forge -p 8080:8080 \
   --env-file .env \
+  --group-add "$(stat -c '%g' /var/run/docker.sock)" \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v $PWD/repos.json:/config/repos.json:ro \
   -v forge-data:/data \
   ghcr-forge
 ```
 
-> O socket do Docker montado dá controle do daemon do host ao container. É o preço de um
-> builder que usa o Docker do host — mantenha a porta fora da internet aberta e exponha só o
-> `/hooks/github` via Ingress.
+> O container roda como usuário `bun` (não-root); `--group-add` dá a ele acesso ao
+> socket do daemon do host. O socket montado dá controle do daemon do host ao container.
+> É o preço de um builder que usa o Docker do host — mantenha a porta fora da internet
+> aberta e exponha só o `/hooks/github` via Ingress.
 
 ### Webhook no GitHub
 
@@ -86,6 +91,26 @@ Repo → Settings → Webhooks → Add:
 Sem o bloco `chart`, o forge só publica a imagem. Com ele, fecha o ciclo GitOps.
 `kill -HUP <pid>` recarrega o catálogo sem derrubar builds em andamento.
 
+## Guardrails e CI
+
+Os workflows em `.github/workflows/` chamam os reusable workflows centrais em `@main`:
+
+| workflow | gatilhos | papel |
+|---|---|---|
+| `validate.yml` | `pull_request`, `push` main | `reusable-validate.yml`: typecheck (`bun run build`), testes, lint e audit |
+| `security.yml` | `pull_request`, `push` main, dispatch | `reusable-security-scan.yml`: Gitleaks + TruffleHog no histórico git |
+| `sast.yml` | `pull_request`, `push` main, dispatch | `reusable-sast.yml`: TruffleHog, Trivy, Semgrep e zizmor no filesystem |
+| `comments-scan.yml` | issues, PRs, reviews e dispatch | `reusable-comments-scan.yml`: segredos colados fora do git |
+| `docker.yml` | `pull_request`, `push` main, dispatch | `reusable-docker-build.yml`: build no PR e push no main |
+
+Todos declaram `permissions: contents: read` no topo e concedem só o necessário no job.
+Não há cron próprio: os scans rodam em PR/push e sob demanda.
+
+O `docker.yml` publica em `ghcr.io/juninmd/ghcr-forge`. O pacote no GHCR nasceu de um push
+do forge com PAT e só fica visível ao `GITHUB_TOKEN` do Actions depois de vinculado ao
+repositório; por isso o `Dockerfile` e cada build do forge carregam o label
+`org.opencontainers.image.source` apontando para este repo.
+
 ## Estrutura
 
 | arquivo | papel |
@@ -101,6 +126,8 @@ Sem o bloco `chart`, o forge só publica a imagem. Com ele, fecha o ciclo GitOps
 | `src/dashboard.ts` | HTML read-only da fila e do catálogo |
 | `src/telegram.ts` | notificações com fallback de Markdown inválido |
 | `src/config.ts`, `src/types.ts` | env, validação do catálogo e contratos |
+| `.github/workflows/` | guardrails de validação, segurança, SAST, comments-scan e Docker |
+| `docs/` | print real do dashboard e evidências de mudança |
 
 ## API
 
@@ -146,7 +173,7 @@ caracteres): ele vai para `git checkout`, então nada que pareça opção ou ref
 ## Testes
 
 ```bash
-bun test          # suíte completa (HTTP, fila, build, chart, Telegram)
+bun test          # suíte completa (111 testes: HTTP, fila, build, chart, Telegram)
 bun run typecheck # tsc --noEmit
 ```
 

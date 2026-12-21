@@ -3,7 +3,15 @@ name: Build and Push Docker Image
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-build-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   docker:
@@ -13,5 +21,7 @@ jobs:
     uses: juninmd/base-actions/.github/workflows/reusable-docker-build.yml@main
     with:
       image-name: ${{ github.repository }}
+      # PR = build-only (valida o Dockerfile sem publicar); push main publica.
+      push: ${{ github.event_name != 'pull_request' }}
     secrets:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
