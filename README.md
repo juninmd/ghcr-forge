@@ -120,7 +120,7 @@ repositório; por isso o `Dockerfile` e cada build do forge carregam o label
 | `src/queue.ts` | fila SQLite com dedupe de jobs pendentes e índices de consulta |
 | `src/worker.ts` | loop serial que reivindica jobs, executa e notifica |
 | `src/build.ts` | checkout do commit, `docker build`/`push` e bump do chart |
-| `src/runner.ts` | spawn com timeout e `redact()` de credenciais na saída |
+| `src/runner.ts` | spawn com saída linha a linha, limite de tempo e `redact()` de credenciais |
 | `src/github.ts` | verificação de assinatura, parse do push e auth do git |
 | `src/yaml.ts` | edição cirúrgica do `values.yaml` preservando comentários |
 | `src/dashboard.ts` | HTML read-only da fila e do catálogo |
@@ -141,7 +141,7 @@ Tudo em `/api/*` exige `Authorization: Bearer $API_TOKEN`.
 | `GET /api/repos` | catálogo carregado |
 | `GET /api/jobs?limit=30` | histórico (limit entre 1 e 200; inválido cai em 30) |
 | `GET /api/jobs/:id` | um job |
-| `GET /api/jobs/:id/log` | log completo do build, já sem credenciais |
+| `GET /api/jobs/:id/log` | log do build, já sem credenciais, linha a linha enquanto ele roda |
 | `POST /api/build` | dispara na mão: `{"repo":"mesa-qr"}` (ou `{"repo":"...","sha":"..."}`) |
 
 ```bash
