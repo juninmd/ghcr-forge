@@ -80,6 +80,33 @@ async function syncRepo(
   await exec(io, secrets, "clean", ["git", "clean", "-fdx"], { cwd: dir });
 }
 
+/** Commit do último `:latest` publicado, guardado no próprio workspace (fora do alcance do `fetch --prune`). */
+const PUBLISHED_REF = "refs/forge/latest";
+
+/**
+ * O GitHub não garante a ordem dos webhooks e permite reentregar um antigo: o push velho seria construído
+ * por último e tomaria o lugar do novo. Só webhook é barrado; `/api/build` com `sha` é rollback pedido.
+ * O topo da branch sempre publica: é assim que um force push volta para um commit anterior.
+ * Referência que o git não conhece (workspace novo, commit de fora) não barra nada.
+ */
+async function isOutdated(
+  io: BuildIO,
+  dir: string,
+  repo: RepoConfig,
+  job: Job,
+  commit: string,
+  current: string,
+): Promise<boolean> {
+  if (job.trigger !== "webhook") return false;
+  const git = (...args: string[]) => io.runner(["git", ...args], { cwd: dir });
+  const resolve = async (ref: string) =>
+    (await git("rev-parse", "--verify", "--quiet", ref)).stdout.trim();
+  if ((await resolve(`origin/${repo.branch ?? "main"}`)) === commit) return false;
+  const live = await resolve(current);
+  if (!live || live === commit) return false;
+  return (await git("merge-base", "--is-ancestor", commit, live)).code === 0;
+}
+
 export async function runBuild(
   repo: RepoConfig,
   job: Job,
@@ -141,10 +168,20 @@ export async function runBuild(
   });
 
   await exec(io, secrets, "push", ["docker", "push", tagged], { cwd: dir });
-  await exec(io, secrets, "push", ["docker", "push", latest], { cwd: dir });
+  if (await isOutdated(io, dir, repo, job, resolved, PUBLISHED_REF)) {
+    io.log(`# latest não movido: ${tag} é mais antigo que o commit já publicado`);
+  } else {
+    await exec(io, secrets, "push", ["docker", "push", latest], { cwd: dir });
+    // Só anotação local: se falhar, o build publicado continua valendo.
+    await io.runner(["git", "update-ref", PUBLISHED_REF, resolved], { cwd: dir });
+  }
 
   let chartUpdated = false;
-  if (repo.chart) chartUpdated = await bumpChart(repo, tag, config, io, secrets);
+  if (repo.chart) {
+    chartUpdated = await bumpChart(repo, tag, config, io, secrets, (current) =>
+      isOutdated(io, dir, repo, job, resolved, current),
+    );
+  }
 
   io.log(`# ok: ${tagged}${chartUpdated ? " (chart atualizado)" : ""}`);
   return { tag, image: tagged, chartUpdated };
@@ -160,6 +197,7 @@ export async function bumpChart(
   config: Config,
   io: BuildIO,
   secrets: string[],
+  isOlderThan: (commit: string) => Promise<boolean>,
 ): Promise<boolean> {
   const chart = repo.chart;
   if (!chart) return false;
@@ -177,6 +215,11 @@ export async function bumpChart(
   const current = getYamlValue(original, path);
   if (current === tag) {
     io.log(`# chart já está em ${tag} — nada a commitar`);
+    return false;
+  }
+  const deployed = /^sha-([0-9a-f]{12})$/.exec(current ?? "")?.[1];
+  if (deployed && (await isOlderThan(deployed))) {
+    io.log(`# chart não movido: ${tag} é mais antigo que ${current}, já no chart`);
     return false;
   }
 

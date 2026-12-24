@@ -152,9 +152,11 @@ curl -XPOST localhost:8080/api/build \
 ```
 
 Sem `sha`, constrói o topo da branch — e a tag sai do commit **realmente conferido**,
-nunca do que o gatilho disse. Quando informado, `sha` precisa ser hexadecimal (7 a 40
-caracteres): ele vai para `git checkout`, então nada que pareça opção ou ref arbitrário é aceito
-(400). O token da API é comparado em tempo constante, como a assinatura do webhook.
+nunca do que o gatilho disse. `sha` antigo é rollback: move o `:latest` e o chart para ele. Já um
+**webhook** de commit mais antigo que o publicado (entrega fora de ordem ou "Redeliver" no GitHub)
+só publica a tag imutável; o log diz `latest não movido` / `chart não movido`. Force push que volta
+a branch publica normalmente. Quando informado, `sha` precisa ser hexadecimal (7 a 40 caracteres):
+ele vai para `git checkout`, então nada que pareça opção ou ref arbitrário é aceito (400). O token da API é comparado em tempo constante, como a assinatura do webhook.
 
 ## Decisões de segurança
 
