@@ -35,3 +35,38 @@ test("erro que não é de parse (ex.: 403) não gera reenvio e é registrado", a
   expect(calls).toBe(1);
   expect(logs).toEqual(["[notify] chat 1 recusou (403)"]);
 });
+
+test("Telegram que não responde é abandonado no prazo e não derruba quem chamou", async () => {
+  const fetchFn = ((_url: string, init: RequestInit) =>
+    new Promise((_, reject) => {
+      init.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+    })) as unknown as typeof fetch;
+  const logs: string[] = [];
+
+  const started = performance.now();
+  await createNotify(config, (m) => logs.push(m), fetchFn, 30)("oi");
+
+  expect(performance.now() - started).toBeLessThan(2000);
+  expect(logs).toEqual(["[notify] chat 1 não recebeu (TimeoutError)"]);
+});
+
+test("um chat com falha de rede não cancela o aviso dos outros, e o token não vai para o log", async () => {
+  const sent: unknown[] = [];
+  const fetchFn = (async (url: string, init: RequestInit) => {
+    const { chat_id } = JSON.parse(String(init.body));
+    if (chat_id === "1") throw new Error(`falha em ${url}`);
+    sent.push(chat_id);
+    return new Response("{}");
+  }) as unknown as typeof fetch;
+  const logs: string[] = [];
+
+  await createNotify(
+    { telegramToken: "123:segredo", telegramChatIds: ["1", "2"] } as Config,
+    (m) => logs.push(m),
+    fetchFn,
+  )("oi");
+
+  expect(sent).toEqual(["2"]);
+  expect(logs.join("\n")).toContain("chat 1 não recebeu");
+  expect(logs.join("\n")).not.toContain("segredo");
+});
