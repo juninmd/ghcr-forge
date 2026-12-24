@@ -8,6 +8,7 @@
     "start": "bun run src/index.ts",
     "dev": "bun --watch src/index.ts",
     "build": "bun run typecheck",
+    "demo": "bun run scripts/demo.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit"
   },
