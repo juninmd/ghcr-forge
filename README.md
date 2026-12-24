@@ -136,7 +136,7 @@ Tudo em `/api/*` exige `Authorization: Bearer $API_TOKEN`.
 | rota | o quê |
 |---|---|
 | `GET /health` | público, para probe do k8s |
-| `GET /` | dashboard read-only da fila |
+| `GET /` | dashboard read-only da fila; recarrega a cada 5 s enquanto há build pendente |
 | `POST /hooks/github` | webhook (HMAC sha256 obrigatório) |
 | `GET /api/repos` | catálogo carregado |
 | `GET /api/jobs?limit=30` | histórico (limit entre 1 e 200; inválido cai em 30) |
