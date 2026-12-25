@@ -18,7 +18,8 @@ export interface Worker {
   /** Processa um job se houver. Retorna true se processou algo. */
   tick(): Promise<boolean>;
   start(): void;
-  stop(): void;
+  /** Não pega mais jobs; resolve quando o build em andamento terminar. */
+  stop(): Promise<void>;
 }
 
 export function createWorker(deps: WorkerDeps): Worker {
@@ -36,6 +37,7 @@ export function createWorker(deps: WorkerDeps): Worker {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let stopped = false;
   let loggedIn = false;
+  let current: Promise<void> = Promise.resolve();
 
   async function process(job: Job): Promise<void> {
     const repo = deps.repos().find((r) => r.name === job.repo);
@@ -78,7 +80,8 @@ export function createWorker(deps: WorkerDeps): Worker {
   async function tick(): Promise<boolean> {
     const job = queue.claimNext();
     if (!job) return false;
-    await process(job);
+    current = process(job);
+    await current;
     return true;
   }
 
@@ -107,6 +110,7 @@ export function createWorker(deps: WorkerDeps): Worker {
     stop() {
       stopped = true;
       if (timer) clearTimeout(timer);
+      return current.catch(() => {});
     },
   };
 }

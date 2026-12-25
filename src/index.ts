@@ -46,9 +46,17 @@ const app = createServer({
   },
 });
 
-const shutdown = () => {
-  console.log("[forge] encerrando");
-  worker.stop();
+/** Cabe nos 30 s que o Kubernetes dá entre o SIGTERM e o SIGKILL. */
+const DRAIN_MS = 20_000;
+let closing = false;
+
+// O servidor HTTP segue no ar durante a espera: o webhook que chegar é gravado na fila e roda no
+// próximo início. Build que não couber no prazo também volta para a fila lá (ver createQueue).
+const shutdown = async () => {
+  if (closing) process.exit(1);
+  closing = true;
+  console.log("[forge] encerrando (aguarda o build em andamento)");
+  await Promise.race([worker.stop(), Bun.sleep(DRAIN_MS)]);
   queue.close();
   process.exit(0);
 };
