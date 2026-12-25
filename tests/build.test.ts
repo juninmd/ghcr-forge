@@ -197,7 +197,7 @@ describe("runBuild", () => {
 describe("bump de chart", () => {
   const withChart: RepoConfig = {
     ...repo,
-    chart: { repo: "juninmd/app-charts", path: "charts/app/values.yaml", key: "image.tag" },
+    chart: { repo: "acme/charts", path: "charts/app/values.yaml", key: "image.tag" },
   };
 
   test("fixa a tag no values.yaml e commita", async () => {
@@ -233,7 +233,7 @@ describe("bump de chart", () => {
     const h = harness();
     const result = await runBuild(repo, job, config, h.io);
     expect(result.chartUpdated).toBe(false);
-    expect(joined(h.cmds).some((c) => c.includes("app-charts"))).toBe(false);
+    expect(joined(h.cmds).some((c) => c.includes("acme/charts"))).toBe(false);
   });
 
   test("chave errada no chart falha em vez de gravar lixo", async () => {
@@ -247,7 +247,7 @@ describe("webhook atrasado ou reentregue de um commit antigo", () => {
   const NEWER = "1234567890ab".padEnd(40, "0");
   const withChart: RepoConfig = {
     ...repo,
-    chart: { repo: "juninmd/app-charts", path: "charts/app/values.yaml", key: "image.tag" },
+    chart: { repo: "acme/charts", path: "charts/app/values.yaml", key: "image.tag" },
   };
   const deployed = { "charts/app/values.yaml": VALUES.replace("sha-antigo000000", "sha-1234567890ab") };
   const ok = (stdout = ""): RunResult => ({ code: 0, stdout, stderr: "" });
