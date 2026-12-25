@@ -49,6 +49,7 @@ export interface NewJob {
 
 export interface RunResult {
   code: number;
+  /** só o final da saída (o runner real guarda 64 mil caracteres por fluxo) */
   stdout: string;
   stderr: string;
 }
@@ -60,6 +61,8 @@ export interface RunOptions {
   display?: string;
   /** enviado ao stdin do processo (credencial fora da linha de comando, que `ps` mostra a todos) */
   stdin?: string;
+  /** recebe cada linha de stdout/stderr assim que ela sai; quem não chama entrega tudo no resultado */
+  onLine?: (line: string) => void;
 }
 
 /** Executor de processo. Injetável: nos testes nada roda de verdade. */
