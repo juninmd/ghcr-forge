@@ -18,6 +18,13 @@ export interface BuildResult {
   chartUpdated: boolean;
 }
 
+/** Outro push da mesma branch já está na fila e publica por cima: este build seria jogado fora. */
+export class SupersededError extends Error {
+  constructor(sha: string) {
+    super(`substituído por ${sha.slice(0, 12)}`);
+  }
+}
+
 export class StepError extends Error {
   constructor(
     readonly step: string,
@@ -112,6 +119,7 @@ export async function runBuild(
   job: Job,
   config: Config,
   io: BuildIO,
+  isPending: (sha: string) => boolean = () => false,
 ): Promise<BuildResult> {
   const secrets = [config.githubToken, config.apiToken, config.webhookSecret].filter(Boolean);
   const dir = join(config.workDir, repo.name);
@@ -123,6 +131,16 @@ export async function runBuild(
   const resolved = (
     await exec(io, secrets, "rev-parse", ["git", "rev-parse", "HEAD"], { cwd: dir })
   ).trim();
+  // Vale o topo que o git acabou de trazer, não a ordem de chegada dos webhooks, que o GitHub não
+  // garante. Sem job para o topo (webhook perdido ou a caminho), este build segue.
+  if (job.trigger === "webhook") {
+    const tip = (
+      await io.runner(["git", "rev-parse", "--verify", "--quiet", `origin/${repo.branch ?? "main"}`], {
+        cwd: dir,
+      })
+    ).stdout.trim();
+    if (tip && tip !== resolved && isPending(tip)) throw new SupersededError(tip);
+  }
   const tag = tagForSha(resolved);
   const tagged = `${repo.image}:${tag}`;
   const latest = `${repo.image}:latest`;

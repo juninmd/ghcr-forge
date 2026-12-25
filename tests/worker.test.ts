@@ -248,3 +248,64 @@ describe("parseRepos", () => {
     expect(() => parseRepos(["app"])).toThrow("repos[0]");
   });
 });
+
+describe("pushes seguidos da mesma branch", () => {
+  const OLD = "a".repeat(40);
+  const TIP = "b".repeat(40);
+  /** O commit conferido é o do último `git checkout`; `origin/main` já está em TIP. */
+  function burst() {
+    const cmds: string[] = [];
+    let head = "";
+    const t = setup((cmd) => {
+      cmds.push(cmd.slice(0, 2).join(" "));
+      if (cmd[1] === "checkout") head = cmd.at(-1) ?? "";
+      if (cmd[1] !== "rev-parse") return undefined;
+      const sha = cmd.at(-1) === "origin/main" ? TIP : cmd.at(-1) === "HEAD" ? head : "";
+      return { code: 0, stdout: `${sha}\n`, stderr: "" };
+    });
+    const push = (sha: string, trigger: "webhook" | "manual" = "webhook") =>
+      t.queue.enqueue({ repo: "app", sha, ref: "refs/heads/main", trigger });
+    const builds = () => cmds.filter((c) => c === "docker build").length;
+    return { ...t, push, builds };
+  }
+
+  test("só o mais novo é construído, sem aviso para o cancelado", async () => {
+    const { worker, queue, notified, push, builds } = burst();
+    const old = push(OLD);
+    const tip = push(TIP);
+    await worker.tick();
+    expect(queue.get(old.id)).toMatchObject({
+      status: "canceled",
+      error: "substituído por bbbbbbbbbbbb",
+    });
+    expect([builds(), notified.length]).toEqual([0, 0]);
+
+    await worker.tick();
+    expect(queue.get(tip.id)?.status).toBe("success");
+    expect([builds(), notified.length]).toEqual([1, 1]);
+    queue.close();
+  });
+
+  test("webhook antigo que chega por último não cancela o novo", async () => {
+    const { worker, queue, push } = burst();
+    const tip = push(TIP);
+    push(OLD);
+    await worker.tick();
+    expect(queue.get(tip.id)?.status).toBe("success");
+    queue.close();
+  });
+
+  test("constrói se o commit novo não está na fila, ou se o build foi pedido à mão", async () => {
+    const { worker, queue, push, builds } = burst();
+    const alone = push(OLD);
+    await worker.tick();
+    expect(queue.get(alone.id)?.status).toBe("success");
+
+    const manual = push(OLD, "manual");
+    push(TIP);
+    await worker.tick();
+    expect(queue.get(manual.id)?.status).toBe("success");
+    expect(builds()).toBe(2);
+    queue.close();
+  });
+});

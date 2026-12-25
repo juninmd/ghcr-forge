@@ -1,12 +1,13 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { type BuildIO, registryLogin, runBuild } from "./build.ts";
+import { type BuildIO, registryLogin, runBuild, SupersededError } from "./build.ts";
+import type { ForgeQueue } from "./queue.ts";
 import { failureMessage, successMessage, type Notify } from "./telegram.ts";
-import type { Config, Job, JobQueue, RepoConfig } from "./types.ts";
+import type { Config, Job, RepoConfig } from "./types.ts";
 
 export interface WorkerDeps {
   config: Config;
-  queue: JobQueue;
+  queue: ForgeQueue;
   repos: () => RepoConfig[];
   io: (jobId: string) => BuildIO;
   notify: Notify;
@@ -54,13 +55,26 @@ export function createWorker(deps: WorkerDeps): Worker {
         await registryLogin(config, io);
         loggedIn = true;
       }
-      const result = await runBuild(repo, job, config, io);
+      const result = await runBuild(
+        repo,
+        job,
+        config,
+        io,
+        (sha) => queue.findPending(repo.name, sha) !== null,
+      );
       queue.finish(job.id, "success", { tag: result.tag });
       const secs = Math.round((now().getTime() - started) / 1000);
       await notify(successMessage(repo.name, result.tag, secs, result.chartUpdated));
       log(`[worker] ${repo.name} ok em ${secs}s (${result.tag})`);
     } catch (err) {
       const message = (err as Error).message ?? String(err);
+      if (err instanceof SupersededError) {
+        // Não é falha: o push mais novo vem logo atrás e avisa por conta própria.
+        queue.cancel(job.id, message);
+        io.log(`# cancelado: ${message}`);
+        log(`[worker] ${repo.name} ${job.sha.slice(0, 12)} ${message}`);
+        return;
+      }
       queue.finish(job.id, "failed", { error: message });
       io.log(`# FALHOU: ${message}`);
       // Login pode ter expirado: força novo login no próximo job.
