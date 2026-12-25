@@ -29,9 +29,18 @@ export function createQueue(dbPath: string, now: () => Date = () => new Date()):
   db.exec("PRAGMA journal_mode = WAL;");
   db.exec(SCHEMA);
 
-  // Jobs que ficaram "running" numa queda do processo não travam a fila para sempre.
+  addColumn(db, "attempts", "INTEGER NOT NULL DEFAULT 0");
+
+  // Job "running" aqui é de um processo que caiu ou foi trocado no meio do build. O GitHub não reenvia
+  // o webhook: ou o job volta para a fila, ou o commit se perde. Volta uma vez só, para que um build
+  // que derruba o processo não o derrube para sempre.
   db.run(
-    "UPDATE jobs SET status = 'failed', error = 'processo reiniciou durante o build' WHERE status = 'running'",
+    `UPDATE jobs SET status = 'failed', error = 'processo reiniciou duas vezes durante o build', finished_at = ?
+     WHERE status = 'running' AND attempts >= 1`,
+    [now().toISOString()],
+  );
+  db.run(
+    "UPDATE jobs SET status = 'queued', started_at = NULL, attempts = attempts + 1 WHERE status = 'running'",
   );
 
   const insert = db.prepare(
@@ -101,4 +110,10 @@ export function createQueue(dbPath: string, now: () => Date = () => new Date()):
       db.close();
     },
   };
+}
+
+/** Banco criado por versão anterior não tem a coluna, e o SQLite não aceita ADD COLUMN IF NOT EXISTS. */
+function addColumn(db: Database, name: string, type: string): void {
+  const columns = db.query<{ name: string }, []>("PRAGMA table_info(jobs)").all();
+  if (!columns.some((c) => c.name === name)) db.exec(`ALTER TABLE jobs ADD COLUMN ${name} ${type}`);
 }

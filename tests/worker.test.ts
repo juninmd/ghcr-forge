@@ -49,6 +49,50 @@ describe("worker", () => {
     queue.close();
   });
 
+  test("stop espera o build em andamento e não pega o próximo", async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const queue = createQueue(":memory:");
+    const worker = createWorker({
+      config: { ...config, pollIntervalMs: 1 },
+      queue,
+      repos: () => repos,
+      io: () => ({
+        runner: async (cmd) => {
+          if (cmd[1] === "build") await gate;
+          return { code: 0, stdout: cmd[1] === "rev-parse" ? `${"b".repeat(40)}\n` : "", stderr: "" };
+        },
+        log: () => {},
+        readFile: async () => "",
+        writeFile: async () => {},
+        exists: async () => true,
+      }),
+      notify: async () => {},
+      log: () => {},
+    });
+    const push = (sha: string) =>
+      queue.enqueue({ repo: "app", sha, ref: "refs/heads/main", trigger: "webhook" });
+    const running = push("b".repeat(40));
+    const waiting = push("c".repeat(40));
+    worker.start();
+    while (queue.get(running.id)?.status !== "running") await Bun.sleep(1);
+
+    let stopped = false;
+    const done = worker.stop().then(() => {
+      stopped = true;
+    });
+    await Bun.sleep(5);
+    expect(stopped).toBe(false);
+    release();
+    await done;
+    expect(queue.get(running.id)?.status).toBe("success");
+    await Bun.sleep(5);
+    expect(queue.get(waiting.id)?.status).toBe("queued");
+    queue.close();
+  });
+
   test("build ok marca success com a tag e avisa", async () => {
     const { worker, queue, notified } = setup();
     const job = queue.enqueue({
