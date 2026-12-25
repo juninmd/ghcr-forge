@@ -12,6 +12,7 @@
 - Install: `bun install`
 - Run: `bun run start` (`src/index.ts`, port 8080) · Dev with watch: `bun run dev`
 - Test: `bun test`
+- See it work: `bun run demo` (dashboard on port 8080), or `bun run demo --sair` to print the result and exit. Real server and git, fake `docker`, no token
 - Typecheck: `bun run typecheck` (`tsc --noEmit`)
 - Docker: `docker build -t ghcr-forge .`
 - Health check: `curl -fsS http://127.0.0.1:8080/health`
@@ -25,6 +26,7 @@
 - `src/github.ts` — GitHub API client; `src/telegram.ts` — notifications
 - `src/dashboard.ts` — status dashboard; `src/config.ts`, `src/yaml.ts`, `src/types.ts`
 - `tests/` — tests per module (`bun test`)
+- `scripts/demo.ts` — the demo. `docs/readme/` images are captured from it
 - `repos.example.json` — repo mapping (copy to `repos.json`, git-ignored)
 
 ## Conventions
@@ -32,7 +34,9 @@
 - Keep modules small and single-purpose; split by responsibility before a file grows.
 - Add a test in `tests/` for every behavior change. `runner.ts`, `config.ts` and `index.ts` have no test file yet.
 - Chart updates pin `image.tag = "sha-<commit>"`. Never use `:latest` as the deploy reference.
-- CI (`validate.yml`, `docker.yml`, `security.yml`) runs on `main` and calls `juninmd/base-actions` reusable workflows.
+- Every command output goes through `redact()` before it reaches a log. A new secret or build argument must be added to that list, with a test.
+- Tokens go through stdin or `GIT_CONFIG_*`, never through argv or `.git/config`.
+- CI (`validate.yml`, `docker.yml`, `security.yml`, `sast.yml`) runs on pull requests and `main` and calls `juninmd/base-actions` reusable workflows.
 
 ## Gotchas
 

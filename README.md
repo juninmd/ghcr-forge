@@ -4,7 +4,7 @@ CI self-hosted mínima: **webhook do GitHub → `docker build` → GHCR → tag 
 O build e o deploy rodam no host, sem minuto de Actions; os portões de qualidade e segurança
 usam os workflows enxutos de `juninmd/base-actions@main`.
 
-![Dashboard read-only do ghcr-forge exibindo fila e catálogo](docs/dashboard.png)
+![Painel do ghcr-forge com um build em andamento, um que falhou com o motivo e um publicado](docs/readme/dashboard.png)
 
 Nasceu de dois problemas concretos:
 
@@ -17,9 +17,25 @@ Nasceu de dois problemas concretos:
 push ─▶ /hooks/github ─▶ [fila SQLite] ─▶ worker ─▶ git checkout <sha>
                                                   ─▶ docker build -t :sha-xxxx -t :latest
                                                   ─▶ docker push (ambas)
-                                                  ─▶ app-charts: image.tag = "sha-xxxx" + commit
+                                                  ─▶ repo de charts: image.tag = "sha-xxxx" + commit
                                                   ─▶ Telegram
 ```
+
+## Veja funcionando
+
+Sem Docker, sem token e sem GitHub (precisa de Bun e git, em Linux ou macOS):
+
+```bash
+git clone https://github.com/juninmd/ghcr-forge.git
+cd ghcr-forge
+bun install
+bun run demo          # painel em http://localhost:8080, Ctrl+C apaga tudo
+```
+
+A demonstração sobe o forge contra repositórios git locais e manda webhooks assinados. Fila,
+checkout, log e commit no repo de charts são os de verdade; só o `docker` é falso.
+
+![Saída da demonstração: dois builds publicados, um com erro, e o values.yaml com a tag fixada pelo commit](docs/readme/demo.png)
 
 ## Subindo
 
@@ -36,7 +52,7 @@ O processo **recusa subir** sem `GITHUB_TOKEN`, `API_TOKEN` e `WEBHOOK_SECRET`. 
 últimos com `openssl rand -hex 32`.
 
 O `GITHUB_TOKEN` precisa de **`write:packages`** (push no GHCR) e **`repo`** (clonar os fontes e
-commitar no `app-charts`). O token efêmero do Actions não serve; `gh auth token` costuma servir.
+commitar no repo de charts). O token efêmero do Actions não serve; `gh auth token` costuma servir.
 
 ### Docker
 
@@ -72,16 +88,16 @@ Repo → Settings → Webhooks → Add:
 ```json
 [
   {
-    "name": "mesa-qr",
-    "repo": "juninmd/mesa-qr",
-    "image": "ghcr.io/juninmd/mesa-qr",
+    "name": "loja",
+    "repo": "acme/loja",
+    "image": "ghcr.io/acme/loja",
     "branch": "main",
     "dockerfile": "Dockerfile",
     "context": ".",
     "buildArgs": { "NODE_ENV": "production" },
     "chart": {
-      "repo": "juninmd/app-charts",
-      "path": "charts/mesa-qr/values.yaml",
+      "repo": "acme/charts",
+      "path": "charts/loja/values.yaml",
       "key": "image.tag"
     }
   }
@@ -127,7 +143,8 @@ repositório; por isso o `Dockerfile` e cada build do forge carregam o label
 | `src/telegram.ts` | notificações com fallback de Markdown inválido |
 | `src/config.ts`, `src/types.ts` | env, validação do catálogo e contratos |
 | `.github/workflows/` | guardrails de validação, segurança, SAST, comments-scan e Docker |
-| `docs/` | print real do dashboard e evidências de mudança |
+| `scripts/demo.ts` | o forge inteiro com git local e `docker` falso |
+| `docs/` | capturas da demonstração e evidências de mudança |
 
 ## API
 
@@ -148,7 +165,7 @@ Tudo em `/api/*` exige `Authorization: Bearer $API_TOKEN`.
 curl -XPOST localhost:8080/api/build \
   -H "authorization: Bearer $API_TOKEN" \
   -H 'content-type: application/json' \
-  -d '{"repo":"mesa-qr"}'
+  -d '{"repo":"loja"}'
 ```
 
 Sem `sha`, constrói o topo da branch — e a tag sai do commit **realmente conferido**,
@@ -175,12 +192,13 @@ ele vai para `git checkout`, então nada que pareça opção ou ref arbitrário 
 ## Testes
 
 ```bash
-bun test          # suíte completa (111 testes: HTTP, fila, build, chart, Telegram)
+bun test          # suíte completa: HTTP, fila, build, chart, Telegram e a demonstração
 bun run typecheck # tsc --noEmit
 ```
 
 O `Runner` (spawn de processo) e o acesso a disco são injetados, então o pipeline inteiro —
-clone, build, push, bump do chart — é testado **sem Docker, sem rede e sem GitHub**. Estão
+clone, build, push, bump do chart — é testado **sem Docker, sem rede e sem GitHub**. Um teste a
+mais roda `scripts/demo.ts`, com servidor e git de verdade. Estão
 cobertos: dedupe de webhook, branch errada, repo fora do catálogo, falha de build abortando
 antes do push, chart que já está na tag certa (não commita), chave inexistente no values.yaml
 (falha alto em vez de gravar lixo) e ausência do token em todo log.
@@ -206,9 +224,9 @@ Conferido depois: o pacote existe no GHCR como **privado** com as duas tags, `do
 tag imutável traz a imagem, e o container resultante sobe e responde `/health`. O token não
 aparece em lugar nenhum do log do job.
 
-**O que ainda não rodou contra o mundo real:** o bump no `app-charts`. Ele é testado contra o
-runner falso (inclusive o caso de não commitar quando a tag já está certa e o de falhar alto
-quando a chave não existe), mas o primeiro commit de verdade em um repo de GitOps de produção
+**O que ainda não rodou contra o mundo real:** o bump em um repo de charts no GitHub. Ele é testado
+contra o runner falso (inclusive o caso de não commitar quando a tag já está certa e o de falhar
+alto quando a chave não existe) e, na demonstração, contra um repo git local, mas o primeiro commit de verdade em um repo de GitOps de produção
 é uma decisão consciente, não um efeito colateral de smoke test.
 
 ## Limitações conhecidas
