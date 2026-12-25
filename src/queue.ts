@@ -4,6 +4,11 @@ import { randomUUID } from "node:crypto";
 import { Database } from "bun:sqlite";
 import type { Job, JobQueue, NewJob } from "./types.ts";
 
+export type ForgeQueue = JobQueue & {
+  /** Encerra um job que não precisa mais rodar, com o motivo. */
+  cancel(id: string, reason: string): void;
+};
+
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS jobs (
     id           TEXT PRIMARY KEY,
@@ -23,7 +28,7 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS idx_jobs_repo_sha ON jobs(repo, sha, status);
 `;
 
-export function createQueue(dbPath: string, now: () => Date = () => new Date()): JobQueue {
+export function createQueue(dbPath: string, now: () => Date = () => new Date()): ForgeQueue {
   if (dbPath !== ":memory:") mkdirSync(dirname(dbPath), { recursive: true });
   const db = new Database(dbPath, { create: true });
   db.exec("PRAGMA journal_mode = WAL;");
@@ -72,6 +77,14 @@ export function createQueue(dbPath: string, now: () => Date = () => new Date()):
         status,
         patch.tag ?? null,
         patch.error ?? null,
+        now().toISOString(),
+        id,
+      ]);
+    },
+
+    cancel(id, reason): void {
+      db.run("UPDATE jobs SET status = 'canceled', error = ?, finished_at = ? WHERE id = ?", [
+        reason,
         now().toISOString(),
         id,
       ]);
