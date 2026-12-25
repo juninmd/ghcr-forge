@@ -1,4 +1,10 @@
-# 🔨 ghcr-forge
+<div align="center">
+
+<img src="src/logo.svg" alt="Logo do ghcr-forge: um container na bigorna" width="112" height="112" />
+
+# ghcr-forge
+
+</div>
 
 CI self-hosted mínima: **webhook do GitHub → `docker build` → GHCR → tag fixada no repo de charts**.
 O build e o deploy rodam no host, sem minuto de Actions; os portões de qualidade e segurança
@@ -123,7 +129,7 @@ repositório; por isso o `Dockerfile` e cada build do forge carregam o label
 | `src/runner.ts` | spawn com timeout e `redact()` de credenciais na saída |
 | `src/github.ts` | verificação de assinatura, parse do push e auth do git |
 | `src/yaml.ts` | edição cirúrgica do `values.yaml` preservando comentários |
-| `src/dashboard.ts` | HTML read-only da fila e do catálogo |
+| `src/dashboard.ts` | HTML read-only da fila e do catálogo, com `src/logo.svg` embutido |
 | `src/telegram.ts` | notificações com fallback de Markdown inválido |
 | `src/config.ts`, `src/types.ts` | env, validação do catálogo e contratos |
 | `.github/workflows/` | guardrails de validação, segurança, SAST, comments-scan e Docker |

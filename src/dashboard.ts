@@ -1,4 +1,9 @@
+import { readFileSync } from "node:fs";
 import type { Job, RepoConfig } from "./types.ts";
+
+// Vai embutido na página: o dashboard continua sendo um arquivo só, sem rota de estático.
+const LOGO = readFileSync(new URL("./logo.svg", import.meta.url), "utf8").trim();
+const FAVICON = `data:image/svg+xml,${encodeURIComponent(LOGO)}`;
 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -50,11 +55,15 @@ export function dashboard(repos: RepoConfig[], jobs: Job[]): string {
 <html lang="pt-BR"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ghcr-forge</title>
+<link rel="icon" type="image/svg+xml" href="${FAVICON}">
 <style>
   :root { color-scheme: dark; }
   body { background:#0d1117; color:#e6edf3; font:14px/1.5 ui-sans-serif,system-ui,sans-serif; margin:0; padding:2rem 1rem; }
   main { max-width:1000px; margin:0 auto; }
-  h1 { font-size:1.1rem; margin:0 0 .25rem; }
+  .brand { display:flex; align-items:center; gap:.9rem; }
+  .brand svg { width:48px; height:48px; flex:none; }
+  .brand p { margin:0; }
+  h1 { font-size:1.25rem; line-height:1.3; margin:0; }
   h2 { font-size:.8rem; text-transform:uppercase; letter-spacing:.08em; color:#7d8590; margin:2rem 0 .5rem; }
   table { width:100%; border-collapse:collapse; }
   th { text-align:left; font-size:.7rem; text-transform:uppercase; letter-spacing:.06em; color:#7d8590; padding:.4rem .5rem; border-bottom:1px solid #21262d; }
@@ -71,8 +80,10 @@ export function dashboard(repos: RepoConfig[], jobs: Job[]): string {
   .empty { color:#7d8590; padding:1rem 0; }
 </style></head>
 <body><main>
-  <h1>ghcr-forge</h1>
-  <p class="dim">build → ghcr → chart. sem GitHub Actions.</p>
+  <header class="brand">${LOGO}<div>
+    <h1>ghcr-forge</h1>
+    <p class="dim">build → ghcr → chart. sem GitHub Actions.</p>
+  </div></header>
   <h2>fila (${jobs.length})</h2>
   ${
     jobs.length
