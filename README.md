@@ -17,7 +17,7 @@ Nasceu de dois problemas concretos:
 push ─▶ /hooks/github ─▶ [fila SQLite] ─▶ worker ─▶ git checkout <sha>
                                                   ─▶ docker build -t :sha-xxxx -t :latest
                                                   ─▶ docker push (ambas)
-                                                  ─▶ app-charts: image.tag = "sha-xxxx" + commit
+                                                  ─▶ repo de charts: image.tag = "sha-xxxx" + commit
                                                   ─▶ Telegram
 ```
 
@@ -36,7 +36,7 @@ O processo **recusa subir** sem `GITHUB_TOKEN`, `API_TOKEN` e `WEBHOOK_SECRET`. 
 últimos com `openssl rand -hex 32`.
 
 O `GITHUB_TOKEN` precisa de **`write:packages`** (push no GHCR) e **`repo`** (clonar os fontes e
-commitar no `app-charts`). O token efêmero do Actions não serve; `gh auth token` costuma servir.
+commitar no repo de charts). O token efêmero do Actions não serve; `gh auth token` costuma servir.
 
 ### Docker
 
@@ -72,16 +72,16 @@ Repo → Settings → Webhooks → Add:
 ```json
 [
   {
-    "name": "mesa-qr",
-    "repo": "juninmd/mesa-qr",
-    "image": "ghcr.io/juninmd/mesa-qr",
+    "name": "loja",
+    "repo": "acme/loja",
+    "image": "ghcr.io/acme/loja",
     "branch": "main",
     "dockerfile": "Dockerfile",
     "context": ".",
     "buildArgs": { "NODE_ENV": "production" },
     "chart": {
-      "repo": "juninmd/app-charts",
-      "path": "charts/mesa-qr/values.yaml",
+      "repo": "acme/charts",
+      "path": "charts/loja/values.yaml",
       "key": "image.tag"
     }
   }
@@ -142,13 +142,13 @@ Tudo em `/api/*` exige `Authorization: Bearer $API_TOKEN`.
 | `GET /api/jobs?limit=30` | histórico (limit entre 1 e 200; inválido cai em 30) |
 | `GET /api/jobs/:id` | um job |
 | `GET /api/jobs/:id/log` | log completo do build, já sem credenciais |
-| `POST /api/build` | dispara na mão: `{"repo":"mesa-qr"}` (ou `{"repo":"...","sha":"..."}`) |
+| `POST /api/build` | dispara na mão: `{"repo":"loja"}` (ou `{"repo":"...","sha":"..."}`) |
 
 ```bash
 curl -XPOST localhost:8080/api/build \
   -H "authorization: Bearer $API_TOKEN" \
   -H 'content-type: application/json' \
-  -d '{"repo":"mesa-qr"}'
+  -d '{"repo":"loja"}'
 ```
 
 Sem `sha`, constrói o topo da branch — e a tag sai do commit **realmente conferido**,
@@ -206,7 +206,7 @@ Conferido depois: o pacote existe no GHCR como **privado** com as duas tags, `do
 tag imutável traz a imagem, e o container resultante sobe e responde `/health`. O token não
 aparece em lugar nenhum do log do job.
 
-**O que ainda não rodou contra o mundo real:** o bump no `app-charts`. Ele é testado contra o
+**O que ainda não rodou contra o mundo real:** o bump em um repo de charts no GitHub. Ele é testado contra o
 runner falso (inclusive o caso de não commitar quando a tag já está certa e o de falhar alto
 quando a chave não existe), mas o primeiro commit de verdade em um repo de GitOps de produção
 é uma decisão consciente, não um efeito colateral de smoke test.
