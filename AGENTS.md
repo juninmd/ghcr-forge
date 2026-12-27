@@ -30,7 +30,7 @@
 ## Conventions
 
 - Keep modules small and single-purpose; split by responsibility before a file grows.
-- Add a test in `tests/` for every behavior change. `runner.ts`, `config.ts` and `index.ts` have no test file yet.
+- Add a test in `tests/` for every behavior change. `config.ts` and `index.ts` have no test file yet.
 - Chart updates pin `image.tag = "sha-<commit>"`. Never use `:latest` as the deploy reference.
 - CI (`validate.yml`, `docker.yml`, `security.yml`) runs on `main` and calls `juninmd/base-actions` reusable workflows.
 

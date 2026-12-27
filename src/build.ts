@@ -34,7 +34,7 @@ export class StepError extends Error {
   }
 }
 
-/** Roda um comando, loga a saída já sem credencial, e explode se falhar. */
+/** Roda um comando, loga cada linha na hora, já sem credencial, e explode se falhar. */
 async function exec(
   io: BuildIO,
   secrets: string[],
@@ -42,11 +42,22 @@ async function exec(
   cmd: string[],
   opts: { cwd?: string; display?: string; env?: Record<string, string>; stdin?: string } = {},
 ): Promise<string> {
+  // O log sai linha a linha: um segredo com várias linhas (chave PEM) precisa ser mascarado em cada uma.
+  const masks = secrets.flatMap((s) => [s, ...s.split("\n").filter((l) => l.length >= 8)]);
   const shown = opts.display ?? cmd.join(" ");
-  io.log(`$ ${redact(shown, secrets)}`);
-  const res = await io.runner(cmd, { cwd: opts.cwd, env: opts.env, stdin: opts.stdin });
-  const out = redact(`${res.stdout}${res.stderr}`, secrets).trimEnd();
-  if (out) io.log(out);
+  io.log(`$ ${redact(shown, masks)}`);
+  let streamed = false;
+  const res = await io.runner(cmd, {
+    cwd: opts.cwd,
+    env: opts.env,
+    stdin: opts.stdin,
+    onLine: (line) => {
+      streamed = true;
+      io.log(redact(line, masks));
+    },
+  });
+  const out = redact(`${res.stdout}${res.stderr}`, masks).trimEnd();
+  if (out && !streamed) io.log(out);
   if (res.code !== 0) {
     const lastLine = out.split("\n").filter(Boolean).at(-1) ?? `exit ${res.code}`;
     throw new StepError(step, lastLine);
