@@ -21,6 +21,13 @@ describe("dashboard", () => {
     expect(dashboard([], [failed])).toContain('<div class="table-wrap"');
   });
 
+  test("logo no topo e favicon embutido, sem depender de rota de arquivo", () => {
+    const html = dashboard([], []);
+    expect(html).toContain('<svg xmlns="http://www.w3.org/2000/svg"');
+    const icon = /<link rel="icon"[^>]*href="data:image\/svg\+xml,([^"]+)"/.exec(html)?.[1] ?? "";
+    expect(decodeURIComponent(icon)).toStartWith("<svg");
+  });
+
   test("erro truncado mantém o texto completo (escapado) no title", () => {
     const html = dashboard([], [failed]);
     expect(html).toContain("&#60;fim&#62;\"");
