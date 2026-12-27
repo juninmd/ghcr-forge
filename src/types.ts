@@ -1,5 +1,5 @@
 export interface ChartTarget {
-  /** repo do chart no formato owner/name (ex.: juninmd/app-charts) */
+  /** repo do chart no formato owner/name (ex.: acme/charts) */
   repo: string;
   /** caminho do values.yaml dentro do repo do chart */
   path: string;

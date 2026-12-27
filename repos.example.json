@@ -1,21 +1,21 @@
 [
   {
-    "name": "cluster-pulse",
-    "repo": "juninmd/cluster-pulse",
-    "image": "ghcr.io/juninmd/cluster-pulse",
+    "name": "api",
+    "repo": "acme/api",
+    "image": "ghcr.io/acme/api",
     "branch": "main"
   },
   {
-    "name": "mesa-qr",
-    "repo": "juninmd/mesa-qr",
-    "image": "ghcr.io/juninmd/mesa-qr",
+    "name": "loja",
+    "repo": "acme/loja",
+    "image": "ghcr.io/acme/loja",
     "branch": "main",
     "dockerfile": "Dockerfile",
     "context": ".",
     "buildArgs": { "NODE_ENV": "production" },
     "chart": {
-      "repo": "juninmd/app-charts",
-      "path": "charts/mesa-qr/values.yaml",
+      "repo": "acme/charts",
+      "path": "charts/loja/values.yaml",
       "key": "image.tag",
       "branch": "main"
     }
