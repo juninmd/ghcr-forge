@@ -141,3 +141,22 @@ describe("comentário vs. # dentro de aspas", () => {
     expect(setYamlValue(y, ["backend", "tag"], "sha-1")).toBe(`backend:\n  tag: "sha-1" # c\n`);
   });
 });
+
+describe("arquivo com CRLF (editado no Windows)", () => {
+  const CRLF = VALUES.replace(/\n/g, "\r\n");
+
+  test("getYamlValue acha a chave e não devolve o \\r", () => {
+    expect(getYamlValue(CRLF, ["image", "tag"])).toBe("sha-000000000000");
+    expect(getYamlValue(CRLF, ["resources", "limits", "memory"])).toBe("256Mi");
+  });
+
+  test("setYamlValue troca só a linha da chave e mantém o fim de linha de todas", () => {
+    const out = setYamlValue(CRLF, ["image", "tag"], "sha-abc123def456");
+    expect(out).toBe(CRLF.replace("sha-000000000000", "sha-abc123def456"));
+  });
+
+  test("valor sem comentário e sem newline final também", () => {
+    expect(setYamlValue("image:\r\n  tag: old\r\n", ["image", "tag"], "new")).toBe('image:\r\n  tag: "new"\r\n');
+    expect(setYamlValue("image:\r\n  tag: old", ["image", "tag"], "new")).toBe('image:\r\n  tag: "new"');
+  });
+});

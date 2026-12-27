@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import { createQueue } from "../src/queue.ts";
 
 const job = (over: Partial<{ repo: string; sha: string }> = {}) => ({
@@ -107,5 +107,48 @@ describe("queue", () => {
 
     db.close();
     rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe("reinício do processo", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ghcr-forge-queue-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const job = { repo: "app", sha: "abc", ref: "refs/heads/main", trigger: "webhook" as const };
+
+  test("build interrompido volta para a fila uma vez, na frente dos mais novos", () => {
+    const file = join(dir, "restart.db");
+    let queue = createQueue(file);
+    const cut = queue.enqueue(job);
+    queue.claimNext();
+    queue.enqueue({ ...job, sha: "def" });
+    queue.close();
+
+    queue = createQueue(file);
+    expect(queue.get(cut.id)).toMatchObject({ status: "queued", started_at: null, error: null });
+    expect(queue.claimNext()?.id).toBe(cut.id);
+    queue.close();
+
+    // Caiu de novo no mesmo build: para de insistir.
+    queue = createQueue(file);
+    expect(queue.get(cut.id)?.status).toBe("failed");
+    expect(queue.get(cut.id)?.error).toContain("duas vezes");
+    expect(queue.claimNext()?.sha).toBe("def");
+    queue.close();
+  });
+
+  test("abre banco criado antes da coluna attempts sem perder os jobs", () => {
+    const file = join(dir, "old.db");
+    createQueue(file).close();
+    const db = new Database(file);
+    db.run("ALTER TABLE jobs DROP COLUMN attempts");
+    db.run(
+      `INSERT INTO jobs (id, repo, sha, ref, trigger, status, created_at)
+       VALUES ('old', 'app', 'abc', 'refs/heads/main', 'webhook', 'running', '2026-01-01')`,
+    );
+    db.close();
+
+    const queue = createQueue(file);
+    expect(queue.get("old")?.status).toBe("queued");
+    queue.close();
   });
 });

@@ -6,7 +6,8 @@
  * inteiro e produz um diff impossível de revisar em um repo de GitOps.
  */
 
-const KEY_LINE = /^(\s*)([\w.\-]+):(.*)$/;
+/** O grupo final guarda o `\r` de arquivo CRLF (`.` não casa com ele), para a linha editada não perder o seu. */
+const KEY_LINE = /^(\s*)([\w.\-]+):(.*)(\r?)$/;
 
 /** Valor sempre entre aspas: tag como `1.2` ou `true` não pode virar número/bool. */
 export function quoteScalar(value: string): string {
@@ -75,7 +76,7 @@ export function setYamlValue(yaml: string, path: string[], value: string): strin
   if (!found) throw new Error(`chave "${path.join(".")}" não encontrada no values.yaml`);
   const { index, match: m } = found;
   const { comment } = splitComment(m[3] ?? "");
-  lines[index] = `${m[1]}${m[2]}: ${quoteScalar(value)}${comment}`;
+  lines[index] = `${m[1]}${m[2]}: ${quoteScalar(value)}${comment}${m[4]}`;
   return lines.join("\n");
 }
 

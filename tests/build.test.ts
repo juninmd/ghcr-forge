@@ -197,7 +197,7 @@ describe("runBuild", () => {
 describe("bump de chart", () => {
   const withChart: RepoConfig = {
     ...repo,
-    chart: { repo: "juninmd/app-charts", path: "charts/app/values.yaml", key: "image.tag" },
+    chart: { repo: "acme/charts", path: "charts/app/values.yaml", key: "image.tag" },
   };
 
   test("fixa a tag no values.yaml e commita", async () => {
@@ -233,13 +233,78 @@ describe("bump de chart", () => {
     const h = harness();
     const result = await runBuild(repo, job, config, h.io);
     expect(result.chartUpdated).toBe(false);
-    expect(joined(h.cmds).some((c) => c.includes("app-charts"))).toBe(false);
+    expect(joined(h.cmds).some((c) => c.includes("acme/charts"))).toBe(false);
   });
 
   test("chave errada no chart falha em vez de gravar lixo", async () => {
     const h = harness({ files: { "charts/app/values.yaml": VALUES } });
     const broken = { ...withChart, chart: { ...withChart.chart!, key: "image.digest" } };
     await expect(runBuild(broken, job, config, h.io)).rejects.toThrow("não encontrada");
+  });
+});
+
+describe("webhook atrasado ou reentregue de um commit antigo", () => {
+  const NEWER = "1234567890ab".padEnd(40, "0");
+  const withChart: RepoConfig = {
+    ...repo,
+    chart: { repo: "acme/charts", path: "charts/app/values.yaml", key: "image.tag" },
+  };
+  const deployed = { "charts/app/values.yaml": VALUES.replace("sha-antigo000000", "sha-1234567890ab") };
+  const ok = (stdout = ""): RunResult => ({ code: 0, stdout, stderr: "" });
+  const no = (code: number): RunResult => ({ code, stdout: "", stderr: "" });
+
+  /** Git em que o publicado (`refs/forge/latest` e a tag do chart) é NEWER; `code` responde se o job é ancestral dele. */
+  const history = (code: number) => (cmd: string[]) => {
+    if (cmd[1] === "rev-parse" && cmd.includes("--verify")) return ok(`${NEWER}\n`);
+    if (cmd[1] === "merge-base") {
+      expect(cmd.slice(2)).toEqual(["--is-ancestor", job.sha, NEWER]);
+      return code === 0 ? ok() : no(code);
+    }
+    return undefined;
+  };
+  const pushes = (cmds: string[][]) => joined(cmds).filter((c) => /^(docker|git) push/.test(c));
+
+  test("publica só a tag imutável: nem o :latest nem o chart voltam para trás", async () => {
+    const h = harness({ files: deployed, fail: history(0) });
+    const result = await runBuild(withChart, job, config, h.io);
+    expect(result.chartUpdated).toBe(false);
+    expect(pushes(h.cmds)).toEqual(["docker push ghcr.io/juninmd/app:sha-abcdef012345"]);
+    expect(h.files).toEqual(deployed);
+    expect(h.logs.join("\n")).toContain("# latest não movido: sha-abcdef012345");
+    expect(h.logs.join("\n")).toContain("# chart não movido: sha-abcdef012345 é mais antigo que sha-1234567890ab");
+  });
+
+  test("commit novo, ou de histórico reescrito, publica e anota o que ficou no :latest", async () => {
+    const h = harness({ files: deployed, fail: history(1) });
+    expect((await runBuild(withChart, job, config, h.io)).chartUpdated).toBe(true);
+    expect(pushes(h.cmds)).toHaveLength(3);
+    expect(joined(h.cmds)).toContain(`git update-ref refs/forge/latest ${job.sha}`);
+  });
+
+  test("rollback pedido na API com sha antigo continua valendo", async () => {
+    const h = harness({ files: deployed, fail: history(0) });
+    const result = await runBuild(withChart, { ...job, trigger: "manual" }, config, h.io);
+    expect(result.chartUpdated).toBe(true);
+    expect(pushes(h.cmds)).toHaveLength(3);
+  });
+
+  test("force push que volta a branch para o commit antigo publica: ele é o topo", async () => {
+    const past = history(0);
+    const h = harness({
+      files: deployed,
+      fail: (cmd) => (cmd.includes("origin/main") && cmd[1] === "rev-parse" ? ok(`${job.sha}\n`) : past(cmd)),
+    });
+    expect((await runBuild(withChart, job, config, h.io)).chartUpdated).toBe(true);
+    expect(pushes(h.cmds)).toHaveLength(3);
+  });
+
+  test("workspace sem a anotação e chart em commit desconhecido publicam como antes", async () => {
+    const h = harness({
+      files: deployed,
+      fail: (cmd) => (cmd.includes("--verify") ? no(1) : undefined),
+    });
+    expect((await runBuild(withChart, job, config, h.io)).chartUpdated).toBe(true);
+    expect(pushes(h.cmds)).toHaveLength(3);
   });
 });
 
