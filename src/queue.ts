@@ -4,6 +4,11 @@ import { randomUUID } from "node:crypto";
 import { Database } from "bun:sqlite";
 import type { Job, JobQueue, NewJob } from "./types.ts";
 
+export type ForgeQueue = JobQueue & {
+  /** Encerra um job que não precisa mais rodar, com o motivo. */
+  cancel(id: string, reason: string): void;
+};
+
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS jobs (
     id           TEXT PRIMARY KEY,
@@ -23,15 +28,24 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS idx_jobs_repo_sha ON jobs(repo, sha, status);
 `;
 
-export function createQueue(dbPath: string, now: () => Date = () => new Date()): JobQueue {
+export function createQueue(dbPath: string, now: () => Date = () => new Date()): ForgeQueue {
   if (dbPath !== ":memory:") mkdirSync(dirname(dbPath), { recursive: true });
   const db = new Database(dbPath, { create: true });
   db.exec("PRAGMA journal_mode = WAL;");
   db.exec(SCHEMA);
 
-  // Jobs que ficaram "running" numa queda do processo não travam a fila para sempre.
+  addColumn(db, "attempts", "INTEGER NOT NULL DEFAULT 0");
+
+  // Job "running" aqui é de um processo que caiu ou foi trocado no meio do build. O GitHub não reenvia
+  // o webhook: ou o job volta para a fila, ou o commit se perde. Volta uma vez só, para que um build
+  // que derruba o processo não o derrube para sempre.
   db.run(
-    "UPDATE jobs SET status = 'failed', error = 'processo reiniciou durante o build' WHERE status = 'running'",
+    `UPDATE jobs SET status = 'failed', error = 'processo reiniciou duas vezes durante o build', finished_at = ?
+     WHERE status = 'running' AND attempts >= 1`,
+    [now().toISOString()],
+  );
+  db.run(
+    "UPDATE jobs SET status = 'queued', started_at = NULL, attempts = attempts + 1 WHERE status = 'running'",
   );
 
   const insert = db.prepare(
@@ -77,6 +91,14 @@ export function createQueue(dbPath: string, now: () => Date = () => new Date()):
       ]);
     },
 
+    cancel(id, reason): void {
+      db.run("UPDATE jobs SET status = 'canceled', error = ?, finished_at = ? WHERE id = ?", [
+        reason,
+        now().toISOString(),
+        id,
+      ]);
+    },
+
     get(id) {
       return byId.get(id) ?? null;
     },
@@ -101,4 +123,10 @@ export function createQueue(dbPath: string, now: () => Date = () => new Date()):
       db.close();
     },
   };
+}
+
+/** Banco criado por versão anterior não tem a coluna, e o SQLite não aceita ADD COLUMN IF NOT EXISTS. */
+function addColumn(db: Database, name: string, type: string): void {
+  const columns = db.query<{ name: string }, []>("PRAGMA table_info(jobs)").all();
+  if (!columns.some((c) => c.name === name)) db.exec(`ALTER TABLE jobs ADD COLUMN ${name} ${type}`);
 }

@@ -18,6 +18,18 @@ function duration(job: Job): string {
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m${String(s % 60).padStart(2, "0")}`;
 }
 
+const REFRESH_S = 5;
+
+/** "há 3 min": o relógio do servidor é UTC, e a hora crua ficava 3 h adiantada para quem olha. */
+export function ago(iso: string, now = Date.now()): string {
+  const s = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 1000));
+  if (s < 60) return "agora";
+  if (s < 3600) return `há ${Math.floor(s / 60)} min`;
+  if (s < 86_400) return `há ${Math.floor(s / 3600)} h`;
+  const days = Math.floor(s / 86_400);
+  return `há ${days} dia${days > 1 ? "s" : ""}`;
+}
+
 /**
  * Dashboard read-only: mostra a fila sem expor log nem disparar build —
  * as duas coisas exigem o API_TOKEN.
@@ -31,7 +43,7 @@ export function dashboard(repos: RepoConfig[], jobs: Job[]): string {
       <td class="mono dim">${esc(j.tag ?? j.sha.slice(0, 12))}</td>
       <td class="dim">${esc(j.trigger)}</td>
       <td class="dim">${duration(j)}</td>
-      <td class="dim">${esc(j.created_at.replace("T", " ").slice(0, 19))}</td>
+      <td class="dim"><time datetime="${esc(j.created_at)}" title="${esc(j.created_at.replace("T", " ").slice(0, 19))} UTC">${ago(j.created_at)}</time></td>
       <td class="err"${j.error ? ` title="${esc(j.error)}"` : ""}>${esc((j.error ?? "").slice(0, 90))}</td>
     </tr>`,
     )
@@ -46,8 +58,11 @@ export function dashboard(repos: RepoConfig[], jobs: Job[]): string {
     )
     .join("");
 
+  // Recarrega só enquanto há build pendente; parado, a página não gasta requisição à toa.
+  const live = jobs.some((j) => j.status === "queued" || j.status === "running");
+
   return `<!doctype html>
-<html lang="pt-BR"><head>
+<html lang="pt-BR"><head>${live ? `<meta http-equiv="refresh" content="${REFRESH_S}">` : ""}
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ghcr-forge</title>
 <style>
@@ -79,6 +94,7 @@ export function dashboard(repos: RepoConfig[], jobs: Job[]): string {
       ? `<div class="table-wrap" role="region" aria-label="fila de builds" tabindex="0"><table><thead><tr><th scope="col">status</th><th scope="col">repo</th><th scope="col">tag/sha</th><th scope="col">gatilho</th><th scope="col">duração</th><th scope="col">criado</th><th scope="col">erro</th></tr></thead><tbody>${rows}</tbody></table></div>`
       : '<p class="empty">nenhum build ainda</p>'
   }
+  ${live ? `<p class="dim">atualiza a cada ${REFRESH_S} s enquanto há build pendente</p>` : ""}
   <h2>catálogo (${repos.length})</h2>
   <ul>${catalog}</ul>
 </main></body></html>`;
